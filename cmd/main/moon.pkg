@@ -1,0 +1,7 @@
+// import {
+//   "mizchi/try_mbtp" @lib,
+// }
+
+options(
+  "is-main": true,
+)

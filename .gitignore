@@ -1,0 +1,16 @@
+.DS_Store
+_build/
+.mooncakes/
+.moonagent/
+
+# Nix
+result
+result-*
+
+# opam (プロジェクトローカル switch)
+.opam/
+_opam/
+
+# direnv
+.direnv/
+.envrc.local
