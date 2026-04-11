@@ -1,8 +1,8 @@
 # mizchi/try_mbtp
 
-MoonBit の `moon prove` (Why3 + SMT) を Nix で再現可能にセットアップした実験リポジトリ。
+A minimal playground that wires up MoonBit's `moon prove` (Why3 + SMT solvers) behind a reproducible Nix flake.
 
-`abs : Int -> Int` を題材に `proof_ensure` の事後条件を Z3 / CVC5 で自動証明する最小例を含んでいる。
+It ships a tiny example — `abs : Int -> Int` with two `proof_ensure` postconditions that Z3 / CVC5 discharge automatically.
 
 ```moonbit
 pub fn abs(
@@ -15,49 +15,49 @@ pub fn abs(
 }
 ```
 
-## 要件
+## Requirements
 
-- [Nix](https://nixos.org/download) (フレーク対応)
-- macOS (Apple Silicon / Intel) または Linux
-- GitHub から clone できる `gh` / `git`
+- [Nix](https://nixos.org/download) with flakes enabled
+- macOS (Apple Silicon / Intel) or Linux
+- `git` / `gh` to clone
 
-Nix 以外のツール (moonbit, opam, why3, z3, alt-ergo, cvc5, just) はすべて `nix develop` 経由で供給されるので事前インストール不要。
+Every other tool (moonbit, opam, why3, z3, alt-ergo, cvc5, just) is provided by `nix develop`, so nothing else needs to be installed on the host.
 
-## セットアップ
+## Getting started
 
 ```bash
 # 1. clone
 ghq get mizchi/try_mbtp
 cd ~/ghq/github.com/mizchi/try_mbtp
 
-# 2. dev shell に入る (moonbit + opam + SMT ソルバが揃う)
-#    --impure は alt-ergo の unfree ライセンスを許可するため
+# 2. enter the dev shell (moonbit + opam + SMT solvers)
+#    --impure is required to honor config.allowUnfreePredicate for alt-ergo
 nix develop --impure
 
-# 3. 初回のみ: opam で why3 1.7.2 をビルドしてソルバを登録
+# 3. first-time only: build Why3 1.7.2 via opam and register the solvers
 just setup-why3
 ```
 
-`just setup-why3` は以下を行う:
+`just setup-why3` performs:
 
-1. プロジェクトローカルな `./.opam` (gitignore 済み) を初期化
-2. OCaml 4.14.2 の switch `try_mbtp` を作成
-3. `why3.1.7.2` + `zarith` を opam 経由でビルド/インストール
-4. `why3 config detect` で Nix が供給する Z3 / Alt-Ergo / CVC5 を登録
+1. Initialize a project-local `./.opam` (git-ignored)
+2. Create an OCaml 4.14.2 switch named `try_mbtp`
+3. `opam install why3.1.7.2 zarith`
+4. `why3 config detect` so Why3 picks up the Nix-provided Z3 / Alt-Ergo / CVC5
 
-## よく使うタスク
+## Common tasks
 
 ```bash
-just              # タスク一覧
+just              # list tasks
 just check        # moon check
 just test         # moon test
 just fmt          # moon fmt
-just prove        # moon prove (why3 + SMT ソルバ)
-just why3-detect  # 登録済みソルバの確認
-just clean-opam   # .opam を丸ごと破棄 (setup-why3 からやり直し)
+just prove        # moon prove (why3 + SMT solvers)
+just why3-detect  # show the solvers why3 knows about
+just clean-opam   # wipe .opam and start over
 ```
 
-### `just prove` の出力例
+### Expected `just prove` output
 
 ```
 mizchi/try_mbtp
@@ -68,45 +68,45 @@ Summary:
   2 goals proved
 ```
 
-証明の詳細は `_build/verif/try_mbtp.proof.json` と `_build/verif/.why3harness/*/why3session.xml` に残る。後者には各 goal に対して Z3 / Alt-Ergo / CVC5 がどう応答したか (`valid` / `unknown` / `highfailure` と step 数) が記録されている。
+Proof artifacts land in `_build/verif/try_mbtp.proof.json` and `_build/verif/.why3harness/*/why3session.xml`. The session XML records, per goal, which solver was tried and how it replied (`valid` / `unknown` / `highfailure`, plus step counts) — useful when you want to confirm a solver really discharged a goal instead of trusting a top-line summary.
 
-## Nix フレーク構成
+## Nix flake layout
 
-`flake.nix` が提供するもの:
+`flake.nix` exposes:
 
-- `devShells.default` — 開発シェル (上述)
-- `packages.moonbit` — `moonbit-community/moonbit-overlay` の `moonbit_latest` を darwin 向けに補修したもの
+- `devShells.default` — the dev shell described above
+- `packages.moonbit` — `moonbit_latest` from `moonbit-community/moonbit-overlay`, patched for darwin
 
-darwin 向けの工夫:
+Darwin-specific workarounds (with the reasoning baked into `flake.nix` as comments):
 
-| 罠 | 対処 |
+| Problem | Fix |
 |---|---|
-| `moonbit-bin.toolchains` が nixpkgs の `tinycc` を参照するが、darwin で `tinycc` は `broken` | `toolchains.latest` を `overrideAttrs` し、tarball 同梱の tcc をそのまま使う install phase に差し替え |
-| `alt-ergo` が `ocamlpro_nc` ライセンスで nixpkgs 上 unfree | `config.allowUnfreePredicate` で alt-ergo だけ許可 |
-| `dune` の `fsevents` スタブが `CoreFoundation` を要求 | `pkgs.apple-sdk` を devShell に追加 |
-| `pkgs.gcc` を入れると wrapper なしの実 gcc が優先され `SDKROOT` が無視される | `pkgs.gcc` を devShell に含めず `stdenv.cc` (clang-wrapper) 既定に任せる |
+| `moonbit-bin.toolchains` symlinks nixpkgs `tinycc`, but nixpkgs marks `tinycc` as broken on darwin | `overrideAttrs` the `toolchains.latest` derivation and keep the tarball-bundled tcc in the install phase |
+| `alt-ergo` is flagged unfree in nixpkgs (`ocamlpro_nc` license) | Whitelist it via `config.allowUnfreePredicate` |
+| `dune`'s `fsevents` stubs need `CoreFoundation` | Add `pkgs.apple-sdk` to the dev shell on darwin |
+| Adding `pkgs.gcc` masks `stdenv.cc` and drops the `NIX_CFLAGS_COMPILE` / `SDKROOT` wiring needed for the SDK | Leave the C compiler to the default `stdenv.cc` (clang-wrapper); do not add `pkgs.gcc` |
 
-## プロジェクトレイアウト
+## Project layout
 
 ```
 try_mbtp/
-├── flake.nix                  # Nix dev 環境定義
+├── flake.nix                  # Nix dev environment definition
 ├── flake.lock
-├── justfile                   # タスクランナ
+├── justfile                   # task runner
 ├── moon.mod.json              # mizchi/try_mbtp
 ├── moon.pkg                   # proof-enabled: true
-├── try_mbtp.mbt               # 本体 (abs with proof_ensure)
-├── try_mbtp_test.mbt          # blackbox テスト枠
-├── try_mbtp_wbtest.mbt        # whitebox テスト枠
-├── cmd/main/                  # ランナブル (Hello のみ)
-├── .githooks/pre-commit       # moon check (手動で core.hooksPath 設定)
+├── try_mbtp.mbt               # library code (abs with proof_ensure)
+├── try_mbtp_test.mbt          # blackbox test placeholder
+├── try_mbtp_wbtest.mbt        # whitebox test placeholder
+├── cmd/main/                  # runnable (just prints "Hello")
+├── .githooks/pre-commit       # moon check (opt-in via core.hooksPath)
 └── .github/workflows/         # Copilot setup steps
 ```
 
-> 補足: ルートパッケージのソースを `try_mbtp.mbt` と命名している理由は、`mbtp_test.mbt` のような `_test.mbt` で終わるファイル名は moon が blackbox テストファイルと解釈して `moon prove` の入力から除外してしまうため。
+> The root library file is named `try_mbtp.mbt` rather than `mbtp_test.mbt` on purpose: any file that ends with `_test.mbt` is treated by moon as a blackbox test file and is silently excluded from `moon prove`'s inputs.
 
-## 既知の制約
+## Known caveats
 
-- `moon prove` が書き出す why3 config には **Nix store 内のソルバ絶対パス** が埋め込まれる。ソルバのバージョンが変わると古い config が無効になるので `rm -rf _build` で再生成する。
-- opam switch は OCaml バイナリに絶対パスを焼き込むため、**プロジェクトディレクトリを `mv` したら** `just clean-opam && just setup-why3` が必要。
-- Why3 1.7.2 が期待するソルババージョンと nixpkgs 提供バージョンがずれている (Z3: want 4.12.x, got 4.15.8 など) ため、`why3 config detect` で "unrecognized version" 警告が出る。実用上は Z3 と CVC5 で `abs` の線形不等式は問題なく discharge されている。
+- The `why3.conf` that `moon prove` generates embeds **absolute Nix store paths** for the solver binaries. When solver versions change, the cached config in `_build/verif/` goes stale — run `rm -rf _build` to regenerate it.
+- Opam bakes absolute paths into its OCaml binaries. If you `mv` the project directory, the switch breaks — run `just clean-opam && just setup-why3` to rebuild it at the new path.
+- The solver versions in nixpkgs are newer than what Why3 1.7.2 recognizes (Z3 wants `4.12.x`, gets `4.15.8`; similar for Alt-Ergo and CVC5), so `why3 config detect` emits "unrecognized version" warnings. In practice Z3 and CVC5 still discharge `abs`'s linear integer postconditions without trouble; Alt-Ergo is a no-op on this workload.
