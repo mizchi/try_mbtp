@@ -1,24 +1,33 @@
 # mizchi/try_mbtp
 
-A minimal playground that wires up MoonBit's `moon prove` (Why3 + SMT solvers) behind a reproducible Nix flake.
+A minimal playground for MoonBit’s `moon prove` with a reproducible Nix development shell.
 
-It ships a tiny example — `abs : Int -> Int` with two `proof_ensure` postconditions that Z3 / CVC5 discharge automatically.
+It ships a tiny example — `abs : Int32 -> Int32` with two `proof_ensure` postconditions discharged by Z3.
 
-```moonbit
+```moonbit nocheck
+///|
 pub fn abs(
-  x : Int,
-) -> Int where {
+  x : Int32,
+) -> Int32 where {
   proof_ensure: result => result >= 0,
   proof_ensure: result => result == x || result == -x,
 } {
-  if x >= 0 { x } else { -x }
+  if x >= 0 {
+    x
+  } else {
+    -x
+  }
 }
 ```
 
-## Requirements
+## Run with MoonBit 1.0 RC
+
+With MoonBit and Z3 on `PATH`, run `moon prove` from the project root. CI exercises this setup with Z3 5.3.3.
+
+## Nix development shell
 
 - [Nix](https://nixos.org/download) with flakes enabled
-- macOS (Apple Silicon / Intel) or Linux
+- macOS on Apple Silicon or Linux on x86-64
 - `git` / `gh` to clone
 
 Every other tool (moonbit, opam, why3, z3, alt-ergo, cvc5, just) is provided by `nix develop`, so nothing else needs to be installed on the host.
@@ -34,7 +43,7 @@ cd ~/ghq/github.com/mizchi/try_mbtp
 #    --impure is required to honor config.allowUnfreePredicate for alt-ergo
 nix develop --impure
 
-# 3. first-time only: build Why3 1.7.2 via opam and register the solvers
+# Optional: install standalone Why3 and register the solvers
 just setup-why3
 ```
 
@@ -52,7 +61,7 @@ just              # list tasks
 just check        # moon check
 just test         # moon test
 just fmt          # moon fmt
-just prove        # moon prove (why3 + SMT solvers)
+just prove        # moon prove with Z3 on PATH
 just why3-detect  # show the solvers why3 knows about
 just clean-opam   # wipe .opam and start over
 ```
@@ -61,11 +70,11 @@ just clean-opam   # wipe .opam and start over
 
 ```
 mizchi/try_mbtp
-  Succeeded: 2 goals proved
+  Succeeded: 1 goals proved
 
 Summary:
   1 of 1 packages proved
-  2 goals proved
+  1 goals proved
 ```
 
 Proof artifacts land in `_build/verif/try_mbtp.proof.json` and `_build/verif/.why3harness/*/why3session.xml`. The session XML records, per goal, which solver was tried and how it replied (`valid` / `unknown` / `highfailure`, plus step counts) — useful when you want to confirm a solver really discharged a goal instead of trusting a top-line summary.
@@ -75,13 +84,12 @@ Proof artifacts land in `_build/verif/try_mbtp.proof.json` and `_build/verif/.wh
 `flake.nix` exposes:
 
 - `devShells.default` — the dev shell described above
-- `packages.moonbit` — `moonbit_latest` from `moonbit-community/moonbit-overlay`, patched for darwin
+- `packages.moonbit` — `moonbit-bin.latest` from the pinned `moonbit-community/moonbit-overlay`
 
 Darwin-specific workarounds (with the reasoning baked into `flake.nix` as comments):
 
 | Problem | Fix |
 |---|---|
-| `moonbit-bin.toolchains` symlinks nixpkgs `tinycc`, but nixpkgs marks `tinycc` as broken on darwin | `overrideAttrs` the `toolchains.latest` derivation and keep the tarball-bundled tcc in the install phase |
 | `alt-ergo` is flagged unfree in nixpkgs (`ocamlpro_nc` license) | Whitelist it via `config.allowUnfreePredicate` |
 | `dune`'s `fsevents` stubs need `CoreFoundation` | Add `pkgs.apple-sdk` to the dev shell on darwin |
 | Adding `pkgs.gcc` masks `stdenv.cc` and drops the `NIX_CFLAGS_COMPILE` / `SDKROOT` wiring needed for the SDK | Leave the C compiler to the default `stdenv.cc` (clang-wrapper); do not add `pkgs.gcc` |
@@ -93,14 +101,14 @@ try_mbtp/
 ├── flake.nix                  # Nix dev environment definition
 ├── flake.lock
 ├── justfile                   # task runner
-├── moon.mod.json              # mizchi/try_mbtp
+├── moon.mod                   # mizchi/try_mbtp
 ├── moon.pkg                   # proof-enabled: true
 ├── try_mbtp.mbt               # library code (abs with proof_ensure)
 ├── try_mbtp_test.mbt          # blackbox test placeholder
 ├── try_mbtp_wbtest.mbt        # whitebox test placeholder
 ├── cmd/main/                  # runnable (just prints "Hello")
 ├── .githooks/pre-commit       # moon check (opt-in via core.hooksPath)
-└── .github/workflows/         # Copilot setup steps
+└── .github/workflows/         # CI and Copilot setup steps
 ```
 
 > The root library file is named `try_mbtp.mbt` rather than `mbtp_test.mbt` on purpose: any file that ends with `_test.mbt` is treated by moon as a blackbox test file and is silently excluded from `moon prove`'s inputs.
