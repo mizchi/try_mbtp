@@ -45,11 +45,8 @@ test:
 fmt:
     moon fmt
 
-# why3 を有効化してから moon prove
+# MoonBit uses Z3 from PATH
 prove:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    eval "$(opam env --switch=try_mbtp --set-switch)"
     moon prove
 
 # why3 が参照しているソルバ一覧を確認

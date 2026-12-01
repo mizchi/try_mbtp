@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Install Z3
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=z3-5.3.3-x64-glibc-2.39.zip
+          curl -fsSLO "https://github.com/Z3Prover/z3/releases/download/z3-5.3.3/$archive"
+          echo "d56f60b06f432f33de5810f7f1a384a339131f361e2d54d08ea83eea14326880  $archive" | sha256sum --check
+          unzip -q "$archive"
+          echo "$RUNNER_TEMP/${archive%.zip}/bin" >> "$GITHUB_PATH"
+      - run: moon check --target native
+      - run: moon build --target native --release
+      - run: moon test --target native
+      - run: moon prove

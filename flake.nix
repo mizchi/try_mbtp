@@ -21,11 +21,7 @@
         pkgs = import nixpkgs {
           inherit system;
           overlays = [ moonbit-overlay.overlays.default ];
-          # darwin では nixpkgs の tinycc が broken 指定されており、
-          # moonbit-overlay の toolchains derivation が評価時に例外を投げる。
-          # overrideAttrs の前段で評価を通すためのエスケープハッチ。
           config = {
-            problems.handlers.tcc.broken = "ignore";
             # alt-ergo のライセンス "ocamlpro_nc" は nixpkgs 上 unfree 扱い。
             # 非商用用途（個人の検証タスク）の明示的許可。
             allowUnfreePredicate =
@@ -33,35 +29,7 @@
           };
         };
 
-        # moon-patched toolchain を darwin 向けに補修する。
-        # upstream の installPhase は「同梱 tcc を nixpkgs の tinycc へ差し替える」が、
-        # darwin では tinycc が壊れているためビルドできない。
-        # 我々は `moon prove` 用途であり MoonBit native backend を使わないので、
-        # tarball 同梱の tcc をそのまま残す install phase に差し替える。
-        toolchainsFixed =
-          if pkgs.stdenv.isDarwin then
-            pkgs.moonbit-bin.toolchains.latest.overrideAttrs (old: {
-              buildInputs = builtins.filter (p: (p.pname or p.name or "") != "tcc") (old.buildInputs or [ ]);
-              installPhase = ''
-                runHook preInstall
-                mkdir -p $out
-                cp -a ./* $out/
-                chmod +x $out/bin/* || true
-                [ -f $out/bin/internal/tcc ] && chmod +x $out/bin/internal/tcc || true
-                runHook postInstall
-              '';
-            })
-          else
-            pkgs.moonbit-bin.toolchains.latest;
-
-        # 公式の moonbit bundle は symlinkJoin(toolchains + core) + core bundle 実行。
-        # toolchains を差し替えたいだけなので paths のみ override する。
-        moonbit = pkgs.moonbit-bin.moonbit.latest.overrideAttrs (_old: {
-          paths = [
-            toolchainsFixed
-            pkgs.moonbit-bin.core.latest
-          ];
-        });
+        moonbit = pkgs.moonbit-bin.latest;
       in
       {
         packages = {
@@ -109,7 +77,7 @@
               eval "$(opam env --root="$OPAMROOT" --set-root --set-switch 2>/dev/null || true)"
             else
               cat <<'EOS'
-            [try_mbtp] opam がまだ初期化されていません。初回セットアップ:
+            [try_mbtp] Optional standalone Why3 setup:
                 just setup-why3
             EOS
             fi

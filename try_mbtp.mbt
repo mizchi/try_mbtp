@@ -6,8 +6,8 @@
 
 ///|
 pub fn abs(
-  x : Int,
-) -> Int where {
+  x : Int32,
+) -> Int32 where {
   proof_ensure: result => result >= 0,
   proof_ensure: result => result == x || result == -x,
 } {
